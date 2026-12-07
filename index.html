@@ -325,6 +325,7 @@ td.hs-setn{font-size:14pt;font-weight:700}
 .ap-reg-f label.w{grid-column:1/-1}
 .ap-reg-f input{font-size:18px;padding:8px;border:2px solid var(--line);border-radius:8px;font-family:Consolas,"BIZ UDPGothic",monospace}
 </style>
+<script src="/kenpinlist/vitas_master_20261207.js"></script>
 </head>
 <body class="fs-a set-a">
 
@@ -822,7 +823,7 @@ function apMaster(){ const m={...AP_BUILTIN,...apRemote,...apLsGet()}; delete m.
 fetch("alpen.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(j=>{ if(j){ apRemote=j; if(current) renderJanBox(); } }).catch(()=>{});
 // ITFの外箱入数（ラベル印刷ツールの商品データ）
 fetch(new URL("data.json",LABEL_TOOL).href,{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{
-  if(!j||!j.itf) return; itfPer={};
+  j=window.VITASMaster445.apply(j); itfPer={};
   j.itf.filter(t=>t.k==="外箱" && parseInt(t.q,10)>0).forEach(t=>{ if(t.j) itfPer["j:"+t.j]=+t.q; if(t.c) itfPer["c:"+t.c]=+t.q; });
   if(current) renderJanBox();
 }).catch(()=>{});
@@ -1278,6 +1279,6 @@ if("serviceWorker" in navigator && location.protocol.startsWith("http")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
 </script>
-<script src="/kenpinlist/btob_fast_v444.js"></script>
+<script src="/kenpinlist/btob_fast_v445.js"></script>
 </body>
 </html>
