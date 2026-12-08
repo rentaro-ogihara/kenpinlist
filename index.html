@@ -397,7 +397,7 @@ td.hs-setn{font-size:14pt;font-weight:700}
 <script>
 "use strict";
 /* ---------- 商品マスタ（商品コード → JAN / FNSKU） ---------- */
-const BUILTIN = {"VITAS001_JAN":"4589463560215","VITAS002":"X0010LLWPP","VITAS003":"X0010LM85D","VITAS005":"X0010WD2P7","VITAS006_450g":"4589463562097","VITAS008_450g":"4589463562134","VITAS009_600":"4589463561502","VITAS010":"X00130BT9R","VITAS011":"X0013DDBSV","VITAS012_450g":"4589463562110","VITAS013":"X0013NN523","VITAS017_450g":"4589463562103","VITAS018":"X0016HIBBV","VITAS019":"4589463561212","VITAS024_450g":"4589463562080","VITAS026":"4589463561724","VITAS027":"4589463561717","VITAS028":"4589463561731","VITAS031":"4589463562028","VITAS032":"4589463562011","VITAS034":"4589463562172","VITAS035_450g":"4589463562127","VITAS036_450g":"4589463562141","VITAS037_450g":"4589463562158","v-shaker500":"4589463560758"};
+const BUILTIN = {"VITAS001_JAN":"4589463560215","VITAS002":"X0010LLWPP","VITAS003":"X0010LM85D","VITAS005":"X0010WD2P7","VITAS006_450g":"4589463562097","VITAS008_450g":"4589463562134","VITAS009_600":"4589463561502","VITAS010":"X00130BT9R","VITAS011":"X0013DDBSV","VITAS011_JAN":"4589463560512","VITAS012_450g":"4589463562110","VITAS013":"X0013NN523","VITAS017_450g":"4589463562103","VITAS018":"X0016HIBBV","VITAS019":"4589463561212","VITAS024_450g":"4589463562080","VITAS026":"4589463561724","VITAS027":"4589463561717","VITAS028":"4589463561731","VITAS031":"4589463562028","VITAS032":"4589463562011","VITAS034":"4589463562172","VITAS035_450g":"4589463562127","VITAS036_450g":"4589463562141","VITAS037_450g":"4589463562158","v-shaker500":"4589463560758"};
 const LS_KEY = "matome-kenpin-barcodes";
 let master = {...BUILTIN};
 function lsGet(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||"{}"); }catch(e){ return {}; } }
@@ -619,9 +619,22 @@ function barcodeBlock(value){
 /* 使うバーコードを決める：①CSVの商品バーコード → ②登録済み（products.json・手入力） → ③ロジレスコード */
 function pickBarcode(it){
   if(it.csvBc) return {val:it.csvBc, lg:false};
+  // VITAS011: show its JAN in inspection while keeping the original Amazon FNSKU.
+  if(it.code==="VITAS011" && eanOk(master.VITAS011_JAN||""))
+    return {val:master.VITAS011_JAN, lg:false};
   if(master[it.code]) return {val:master[it.code], lg:false};
   if(it.lgCode) return {val:it.lgCode, lg:true};
   return null;
+}
+
+// FNSKU label requirements remain independent of the inspection JAN barcode.
+function fnskuFor(it){
+  if(it.code==="VITAS011" && eanOk(master.VITAS011_JAN||"")){
+    const sku=master[it.code]||"";
+    return /^X0[0-9A-Z]{8}$/.test(sku) ? sku : null;
+  }
+  const b=pickBarcode(it);
+  return b && /^X0[0-9A-Z]{8}$/.test(b.val) ? b.val : null;
 }
 
 /* ---------- 表示 ---------- */
@@ -671,7 +684,7 @@ function render(){
     const p=document.createElement("div"); p.className="page";
     const when=[s.date&&s.date.replace(/-/g,"/"), s.time].filter(Boolean).join(" ");
     const hasExp=s.items.some(it=>it.exps && it.exps.size);
-    const hasFn=s.items.some(it=>{ const b=pickBarcode(it); return b && /^X0[0-9A-Z]{8}$/.test(b.val); });
+    const hasFn=s.items.some(it=>!!fnskuFor(it));
     p.innerHTML=`
       <div class="p-head">
         <div>
@@ -704,7 +717,7 @@ function render(){
     { const sb=p.querySelector(".slipbc"), blk=/^[0-9A-Za-z\-]+$/.test(s.code)?barcodeBlock(s.code):null;
       if(blk){ sb.innerHTML='<div class="lbl">伝票コード</div>'; sb.appendChild(blk); } }
     let prevG=null, tb=tb0;
-    const isFn=it=>{ const b=pickBarcode(it); return !!(b && /^X0[0-9A-Z]{8}$/.test(b.val)); };
+    const isFn=it=>!!fnskuFor(it);
     const setMode=document.body.classList.contains("set-b")?"b":"a";
     const hasSet=s.items.some(it=>it.set);
     let curSet=null;
@@ -750,13 +763,18 @@ function render(){
       });
       const bc=tr.querySelector(".bc"), pick=pickBarcode(it);
       // FNSKU（Amazon用ラベル）が登録されている商品＝JANシールを上から貼る商品
-      if(pick && /^X0[0-9A-Z]{8}$/.test(pick.val)){
+      if(fnskuFor(it)){
         tr.classList.add("fnsku");
         tr.querySelector(".sub").insertAdjacentHTML("afterbegin",'<span class="fnmsg">FNSKU商品：JANシールを上から貼る</span>');
         tr.querySelector(".chk").insertAdjacentHTML("beforeend",'<span class="fnband">JAN<br>貼</span><span class="fn2"><i></i><em>JAN<br>貼った</em></span><span class="fnstamp">貼</span>');
       }
       const blk=pick?barcodeBlock(pick.val):null;
-      if(blk){ if(pick.lg) bc.innerHTML='<div class="lg">ロジレスコード</div>'; bc.appendChild(blk); }
+      if(blk){
+        if(pick.lg) bc.innerHTML='<div class="lg">ロジレスコード</div>';
+        else if(it.code==="VITAS011" && pick.val===master.VITAS011_JAN)
+          bc.innerHTML='<div class="lg">JAN（クレアルカリン）</div>';
+        bc.appendChild(blk);
+      }
       else bc.innerHTML=`<div class="none">${pick?"バーコード形式エラー":"バーコード未登録"}</div>`;
       if(split) tb.insertBefore(tr,tb.firstChild); else tb.appendChild(tr);
     });
@@ -773,7 +791,7 @@ function render(){
 
 /* ---------- FNSKU商品のJANシールを、ラベル印刷ツールで印刷 ---------- */
 const LABEL_TOOL="https://rentaro-ogihara.github.io/rabel/";
-const fnItems=s=>s.items.filter(it=>{ const b=pickBarcode(it); return b && /^X0[0-9A-Z]{8}$/.test(b.val); });
+const fnItems=s=>s.items.filter(it=>!!fnskuFor(it));
 function renderJanBox(){
   const box=$("janBox"); if(!box) return;
   const all=current.slips.map((s,i)=>({s,i,f:fnItems(s)}));
@@ -1177,7 +1195,7 @@ function hsSets(){
 function hsCounts(){
   const c={}; let fn=0, itf=0, itfUnknown=false, ap=0;
   current.slips.forEach(s=>{
-    s.items.forEach(it=>{ const b=pickBarcode(it); if(b && /^X0[0-9A-Z]{8}$/.test(b.val)) fn+=it.qty;
+    s.items.forEach(it=>{ if(fnskuFor(it)) fn+=it.qty;
       const bx=boxesFor(it); if(bx.per) itf+=bx.boxes; else itfUnknown=true; });
     if(isAlpenSlip(s)) ap+=apInfo(s).items.reduce((a,x)=>a+x.boxes,0)*AP_PER_BOX;
   });
